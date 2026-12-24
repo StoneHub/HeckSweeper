@@ -1,5 +1,10 @@
 # Repository Guidelines
 
+The game is now the Go version in `cmd/` and `internal/`. The PowerShell notes below describe the retired first version in `src/`.
+
+- Run: `go run ./cmd/hecksweeper` (`-seed 24` replays a board). Test: `go test ./...`.
+- `internal/hunt` is pure and seeded: the same seed and actions always replay. After changing its rules, run `go run ./cmd/huntsim`. Robots that read the numbers should win far more often than the blind one.
+
 ## Project Structure & Module Organization
 PowerShell gameplay lives in `DungeonSweeper.ps1` with supporting modules in `src/Board.psm1`, `src/Gen.psm1`, `src/Render.psm1`, `src/Input.psm1`, and `src/Game.psm1`. Shared scripts reside under `scripts/`, including `bootstrap.ps1` for environment prep and `package.ps1` for Windows builds. Binary artifacts and packaging outputs land in `build/` (gitignored). Store static glyph references in `assets/`, and keep future design docs such as `dungeon_sweeper_ps_wsl_agent_dev_plan.md` at the repository root.
 

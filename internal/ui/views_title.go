@@ -30,6 +30,7 @@ func (m Model) renderTitle() string {
 	menuItems := []string{
 		"    [N] New Run",
 		"    [D] Daily Challenge",
+		"    [M] Something Moves",
 		"    [L] Leaderboard",
 		"    [Q] Quit",
 	}
