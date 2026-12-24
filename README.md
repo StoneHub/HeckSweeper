@@ -22,6 +22,18 @@ Each run is a series of minesweeper floors with escalating difficulty. Clear a f
 - **Daily Challenge**: Same seed for everyone, compete on the leaderboard
 - **Scoring**: Cells revealed + speed bonus + efficiency bonus, scaled by floor depth
 
+## Something Moves
+
+Press `M` on the title screen. The mines stay still, but one hunter slips through the hidden cells, and it counts toward the numbers beside it.
+
+![A hunt, played by the test robot](docs/something-moves.gif)
+
+- **Track it.** Only the hunter can change a number. Red rose, so it is beside that cell. Blue fell, so it just left.
+- **Snare it three times.** It comes for your light, the last cell you opened. Set snares (`T`) where it will step. Each wound makes it faster, and after the second it strikes without warning.
+- **Spend the dark carefully.** Opening a cell fills your oil and moves your light. Listening (`E`) and setting snares burn oil. Open every safe cell and it escapes.
+
+`go run ./cmd/huntsim` has robots play 500 seeded hunts each and prints the balance.
+
 ## Controls
 
 | Key | Action |
@@ -75,9 +87,11 @@ Players are identified by SSH key fingerprint for leaderboards. No account neede
 ```
 cmd/hecksweeper/     Local client entry point
 cmd/server/          SSH server entry point
+cmd/huntsim/         Balance check for "Something Moves"
 internal/game/       Game logic (board, run, power-ups)
 internal/ui/         Bubbletea views and input handling
 internal/server/     Wish SSH server + handler
+internal/hunt/       "Something Moves" rules and robot players
 internal/daily/      Daily challenge seed generation
 internal/storage/    Persistent score storage
 internal/constants/  Shared constants and glyphs

@@ -27,6 +27,7 @@ const (
 	RunStateSummary     = "run_summary"      // Final run stats
 	RunStateLeaderboard = "run_leaderboard"  // Viewing leaderboard
 	RunStateTransition  = "run_transition"   // Floor transition animation
+	RunStateHunt        = "run_hunt"         // Hunting the thing that moves
 )
 
 // Glyphs for rendering

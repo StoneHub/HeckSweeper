@@ -68,6 +68,8 @@ func (m Model) handleKeyPress(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleLeaderboardKeys(msg)
 	case constants.RunStateTransition:
 		return m.handleTransitionKeys(msg)
+	case constants.RunStateHunt:
+		return m.handleHuntKeys(msg)
 	}
 
 	return m, nil
@@ -80,6 +82,8 @@ func (m Model) handleTitleKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.startNewRun(false)
 	case "d":
 		m.startNewRun(true)
+	case "m":
+		m.startHunt()
 	case "l":
 		m.showLeaderboard("daily")
 	case "q", "esc":

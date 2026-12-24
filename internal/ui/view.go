@@ -34,6 +34,8 @@ func (m Model) View() string {
 		return m.renderLeaderboard()
 	case constants.RunStateTransition:
 		return m.renderTransition()
+	case constants.RunStateHunt:
+		return m.renderHunt()
 	}
 
 	return ""

@@ -5,6 +5,7 @@ import (
 	"github.com/stonehub/hecksweeper/internal/constants"
 	"github.com/stonehub/hecksweeper/internal/daily"
 	"github.com/stonehub/hecksweeper/internal/game"
+	"github.com/stonehub/hecksweeper/internal/hunt"
 	"github.com/stonehub/hecksweeper/internal/storage"
 )
 
@@ -18,6 +19,7 @@ type Model struct {
 	seed           int64
 	useUnicode     bool
 	quitting       bool
+	hunt           *hunt.Hunt // The "Something Moves" hunt, when one is on
 
 	// Animation state
 	deathMonsters  []game.Position // Monster positions for cascade reveal
