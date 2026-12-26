@@ -222,3 +222,56 @@ func TestLeaderboardLeavesTheScoresAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveKeepsLinksAndModes(t *testing.T) {
+	dir := t.TempDir()
+	real, link := filepath.Join(dir, "real.json"), filepath.Join(dir, "link.json")
+	if err := os.WriteFile(real, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	store, _ := NewStore(link)
+	store.SubmitScore(Score{PlayerID: "p", Score: 7})
+	info, err := os.Lstat(real)
+	if err != nil || info.Size() == 0 || info.Mode().Perm() != 0600 {
+		t.Fatalf("real file: %v, %v", info, err)
+	}
+	if again, _ := NewStore(link); len(again.data.Scores) != 1 {
+		t.Fatal("the score did not reach the linked file")
+	}
+}
+
+func TestSaveWorksInAFolderItCannotWrite(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	if err := os.Chmod(filepath.Dir(path), 0500); err != nil {
+		t.Skip(err)
+	}
+	defer os.Chmod(filepath.Dir(path), 0700)
+	store.SubmitScore(Score{PlayerID: "p", Score: 2})
+	if again, _ := NewStore(path); len(again.data.Scores) != 2 {
+		t.Fatalf("%d scores saved, want 2", len(again.data.Scores))
+	}
+}
+
+// A crash halfway through writing the old file would leave it cut short, so
+// the old file has to stay whole until the new one is ready.
+func TestSaveSwapsInAWholeFile(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	old, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	store.SubmitScore(Score{PlayerID: "p", Score: 2})
+	was, _ := old.Stat()
+	now, _ := os.Stat(path)
+	if os.SameFile(was, now) {
+		t.Fatal("it wrote over the only copy")
+	}
+}

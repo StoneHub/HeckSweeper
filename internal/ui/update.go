@@ -87,7 +87,7 @@ func (m Model) handleTitleKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "m":
 		m.startHunt()
 	case "l":
-		m.showLeaderboard("daily")
+		m.showLeaderboard("daily", daily.DateString())
 	case "q", "esc":
 		m.quitting = true
 		return m, tea.Quit
@@ -307,7 +307,11 @@ func (m Model) handleSummaryKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.seed++
 		m.startNewRun(false)
 	case "l":
-		m.showLeaderboard("daily")
+		date := daily.DateString()
+		if m.run.IsDaily { // it may have begun before midnight
+			date = daily.DateStringFor(m.run.StartedAt)
+		}
+		m.showLeaderboard("daily", date)
 	case "q", "esc":
 		m.runState = constants.RunStateTitle
 	}
@@ -318,9 +322,9 @@ func (m Model) handleSummaryKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) handleLeaderboardKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "d":
-		m.showLeaderboard("daily")
+		m.showLeaderboard("daily", m.leaderboardDate)
 	case "a":
-		m.showLeaderboard("alltime")
+		m.showLeaderboard("alltime", m.leaderboardDate)
 	case "b", "q", "esc":
 		m.runState = constants.RunStateTitle
 	}
@@ -328,9 +332,9 @@ func (m Model) handleLeaderboardKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // showLeaderboard loads and displays leaderboard data
-func (m *Model) showLeaderboard(tab string) {
+func (m *Model) showLeaderboard(tab, date string) {
 	m.leaderboardTab = tab
-	m.leaderboardDate = daily.DateString()
+	m.leaderboardDate = date
 
 	if m.store != nil {
 		if tab == "daily" {

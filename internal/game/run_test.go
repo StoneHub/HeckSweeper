@@ -255,10 +255,11 @@ func TestSwiftBootsRaisesTheSpeedBonus(t *testing.T) {
 			run.AddPowerUp(PowerUpDef{ID: PowerUpSwiftBoots, Name: "Swift Boots"})
 		}
 		run.StartNextFloor()
+		run.FloorStarted = time.Now().Add(-time.Minute) // worth 250
 		return run.CompleteFloor().Score
 	}
-	if plain, fast := score(false), score(true); fast < plain+240 || fast > plain+250 {
-		t.Errorf("an instant floor should gain half of 500: %d, then %d", plain, fast)
+	if gain := score(true) - score(false); gain < 115 || gain > 135 {
+		t.Errorf("a one-minute floor should gain half of 250, not %d", gain)
 	}
 }
 

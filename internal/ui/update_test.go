@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -128,5 +129,19 @@ func TestDailyCountsForTheDayItBegan(t *testing.T) {
 	yesterday := daily.DateStringFor(m.run.StartedAt)
 	if len(store.GetDailyLeaderboard(yesterday, 10, "me")) != 1 || len(store.GetDailyLeaderboard(daily.DateString(), 10, "me")) != 0 {
 		t.Fatal("yesterday's daily was filed under today")
+	}
+	m.runState = constants.RunStateSummary
+	if m = press(m, "l"); len(m.leaderboardEntries) != 1 {
+		t.Fatal("the summary's leaderboard does not show the run")
+	}
+	if m = press(m, "a", "d"); len(m.leaderboardEntries) != 1 {
+		t.Fatal("it is lost after a look at the all-time tab")
+	}
+}
+
+func TestDailyShowsItsOwnSeed(t *testing.T) {
+	m := press(NewModel(29, true), "d")
+	if !strings.Contains(m.View(), fmt.Sprintf("Seed: %d", daily.Seed())) {
+		t.Fatalf("wrong seed on screen:\n%s", m.View())
 	}
 }

@@ -3,6 +3,7 @@ package storage
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"sync"
@@ -58,11 +59,22 @@ func (s *Store) save() error {
 		return err
 	}
 	// Write beside it, then swap: a crash halfway must not lose every score.
-	next := s.filePath + ".new"
-	if err := os.WriteFile(next, raw, 0644); err != nil {
-		return err
+	path, mode := s.filePath, os.FileMode(0644)
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
 	}
-	return os.Rename(next, s.filePath)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	next := path + ".new"
+	if err := os.WriteFile(next, raw, mode); err == nil {
+		if os.Rename(next, path) == nil {
+			return nil
+		}
+		_ = os.Remove(next)
+	}
+	// The folder may be read-only, or the file mounted on its own.
+	return os.WriteFile(path, raw, mode)
 }
 
 // RecordPlayer creates or updates a player record

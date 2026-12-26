@@ -14,6 +14,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stonehub/hecksweeper/internal/constants"
 	"github.com/stonehub/hecksweeper/internal/game"
 	"github.com/stonehub/hecksweeper/internal/hunt"
@@ -47,7 +48,7 @@ var anyKey = []string{"up", "down", "left", "right", "h", "j", "k", "l", "w", "a
 var robots = []robot{
 	{"sensible", func(m Model, r *rand.Rand) []string { return play(m, r, 0, false) }, 20000, 1},
 	{"clumsy", func(m Model, r *rand.Rand) []string { return play(m, r, 0.1, false) }, 20000, 1},
-	{"all-seeing", func(m Model, r *rand.Rand) []string { return play(m, r, 0.1, true) }, 60000, 5},
+	{"all-seeing", func(m Model, r *rand.Rand) []string { return play(m, r, 0.1, true) }, 60000, 10},
 	{"odd", func(m Model, r *rand.Rand) []string { return []string{anyKey[r.Intn(len(anyKey))]} }, 1500, 1},
 	{"hunter", playHunt, 1500, 1},
 }
@@ -317,6 +318,15 @@ func wrongHunt(h *hunt.Hunt) string {
 	return ""
 }
 
+// visible is the size of a screen without its blank right edge.
+func visible(view string) (wide, high int) {
+	lines := strings.Split(ansi.Strip(view), "\n")
+	for _, line := range lines {
+		wide = max(wide, lipgloss.Width(strings.TrimRight(line, " ")))
+	}
+	return wide, len(lines)
+}
+
 type outcome struct {
 	fail   string
 	floors int
@@ -366,8 +376,8 @@ func soak(p robot, seed int64) (out outcome) {
 					out.fail = "blank screen in state " + m.runState
 					return
 				}
-				if high := lipgloss.Height(view); high > m.height {
-					out.fail = fmt.Sprintf("%s is %d lines high on a %d-line terminal", m.runState, high, m.height)
+				if wide, high := visible(view); wide > m.width || high > m.height {
+					out.fail = fmt.Sprintf("%s is %dx%d on a %dx%d terminal", m.runState, wide, high, m.width, m.height)
 					return
 				}
 				next, _ = m.Update([]tea.Msg{transitionTickMsg{}, deathRevealTickMsg{}}[r.Intn(2)])
@@ -399,7 +409,10 @@ func soak(p robot, seed int64) (out outcome) {
 		}
 		if m.run != nil {
 			out.floors = max(out.floors, m.run.TotalFloorsCleared())
-			if m.run.FloorNum > soakFloors {
+			if m.run.FloorNum > soakFloors && m.runState == constants.RunStatePowerUp {
+				if m = press(m, "esc"); lipgloss.Height(m.View()) > m.height {
+					out.fail = fmt.Sprintf("the summary of %d floors is %d lines high", out.floors, lipgloss.Height(m.View()))
+				}
 				break
 			}
 		}
