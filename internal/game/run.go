@@ -77,11 +77,9 @@ func (r *Run) StartNextFloor() {
 	// Derive a floor-specific seed so each floor is unique but deterministic
 	floorSeed := r.Seed + int64(r.FloorNum)*7919
 
+	// NewGame fills its board at the default density, so give it this floor's.
 	r.CurrentGame = NewGame(cfg.Width, cfg.Height, floorSeed, r.UseUnicode)
-	// Re-generate board with adjusted density if Lucky Charm is active
-	if density != cfg.MonsterDensity {
-		r.CurrentGame.Board = GenerateBoard(cfg.Width, cfg.Height, density, floorSeed)
-	}
+	r.CurrentGame.Board = GenerateBoard(cfg.Width, cfg.Height, density, floorSeed)
 
 	r.FloorStarted = time.Now()
 	r.LastSnapshot = nil // Time Warp must not rewind into the floor before
