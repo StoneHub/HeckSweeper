@@ -275,3 +275,31 @@ func TestSaveSwapsInAWholeFile(t *testing.T) {
 		t.Fatal("it wrote over the only copy")
 	}
 }
+
+// A full disk cannot be faked here, but a blocked spare file fails the same way:
+// the write goes wrong for a reason other than permission.
+func TestAFailedSaveKeepsTheOldScores(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	if err := os.MkdirAll(path+".new/in-the-way", 0755); err != nil {
+		t.Fatal(err)
+	}
+	store.SubmitScore(Score{PlayerID: "p", Score: 2})
+	if again, err := NewStore(path); err != nil || len(again.data.Scores) != 1 {
+		t.Fatalf("the old scores are gone: %v", err)
+	}
+}
+
+func TestFirstSaveFollowsALinkToANewFile(t *testing.T) {
+	dir := t.TempDir()
+	real, link := filepath.Join(dir, "real.json"), filepath.Join(dir, "link.json")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	store, _ := NewStore(link)
+	store.SubmitScore(Score{PlayerID: "p", Score: 7})
+	if info, err := os.Lstat(real); err != nil || info.Size() == 0 {
+		t.Fatalf("real file: %v, %v", info, err)
+	}
+}

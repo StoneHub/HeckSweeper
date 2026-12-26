@@ -2,11 +2,14 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -58,23 +61,30 @@ func (s *Store) save() error {
 	if err != nil {
 		return err
 	}
-	// Write beside it, then swap: a crash halfway must not lose every score.
-	path, mode := s.filePath, os.FileMode(0644)
+	path := s.filePath
+	info, err := os.Stat(path)
+	if err != nil { // the first save: no older scores to protect
+		return os.WriteFile(path, raw, 0644)
+	}
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real
 	}
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	}
+	// Write beside it, then swap: a crash or a full disk halfway must not lose
+	// every score.
 	next := path + ".new"
-	if err := os.WriteFile(next, raw, mode); err == nil {
-		if os.Rename(next, path) == nil {
-			return nil
-		}
-		_ = os.Remove(next)
+	err = os.WriteFile(next, raw, info.Mode().Perm())
+	if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) {
+		return os.WriteFile(path, raw, 0644) // the folder is closed to us, the file is not
 	}
-	// The folder may be read-only, or the file mounted on its own.
-	return os.WriteFile(path, raw, mode)
+	if err != nil {
+		_ = os.Remove(next)
+		return err
+	}
+	if os.Rename(next, path) != nil { // such as a file mounted on its own
+		_ = os.Remove(next)
+		return os.WriteFile(path, raw, 0644)
+	}
+	return nil
 }
 
 // RecordPlayer creates or updates a player record
