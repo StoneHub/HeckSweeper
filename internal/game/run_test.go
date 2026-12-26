@@ -186,28 +186,28 @@ func TestFloorSeedDeterminism(t *testing.T) {
 
 func TestCalculateFloorScore(t *testing.T) {
 	// Score should be positive for revealed cells
-	score := CalculateFloorScore(50, 60, 30*time.Second, 1)
+	score := CalculateFloorScore(50, 60, 30*time.Second, 1, 1)
 	if score <= 0 {
 		t.Errorf("Score should be positive, got %d", score)
 	}
 
 	// Higher floor should give higher score (same stats)
-	score1 := CalculateFloorScore(50, 60, 30*time.Second, 1)
-	score3 := CalculateFloorScore(50, 60, 30*time.Second, 3)
+	score1 := CalculateFloorScore(50, 60, 30*time.Second, 1, 1)
+	score3 := CalculateFloorScore(50, 60, 30*time.Second, 3, 1)
 	if score3 <= score1 {
 		t.Errorf("Floor 3 score (%d) should be > floor 1 score (%d)", score3, score1)
 	}
 
 	// Faster time should give higher score
-	scoreFast := CalculateFloorScore(50, 60, 10*time.Second, 1)
-	scoreSlow := CalculateFloorScore(50, 60, 100*time.Second, 1)
+	scoreFast := CalculateFloorScore(50, 60, 10*time.Second, 1, 1)
+	scoreSlow := CalculateFloorScore(50, 60, 100*time.Second, 1, 1)
 	if scoreFast <= scoreSlow {
 		t.Errorf("Fast score (%d) should be > slow score (%d)", scoreFast, scoreSlow)
 	}
 
 	// More revealed cells should give higher score
-	scoreMore := CalculateFloorScore(80, 60, 30*time.Second, 1)
-	scoreLess := CalculateFloorScore(20, 60, 30*time.Second, 1)
+	scoreMore := CalculateFloorScore(80, 60, 30*time.Second, 1, 1)
+	scoreLess := CalculateFloorScore(20, 60, 30*time.Second, 1, 1)
 	if scoreMore <= scoreLess {
 		t.Errorf("More cells score (%d) should be > fewer cells score (%d)", scoreMore, scoreLess)
 	}
@@ -245,5 +245,45 @@ func TestRunIsActive(t *testing.T) {
 	run.CurrentGame.State = "lost"
 	if run.IsActive() {
 		t.Error("Run with lost game should not be active")
+	}
+}
+
+func TestSwiftBootsRaisesTheSpeedBonus(t *testing.T) {
+	score := func(boots bool) int {
+		run := NewRun(42, true, false)
+		if boots {
+			run.AddPowerUp(PowerUpDef{ID: PowerUpSwiftBoots, Name: "Swift Boots"})
+		}
+		run.StartNextFloor()
+		run.FloorStarted = time.Now().Add(-time.Minute) // worth 250
+		return run.CompleteFloor().Score
+	}
+	if gain := score(true) - score(false); gain < 115 || gain > 135 {
+		t.Errorf("a one-minute floor should gain half of 250, not %d", gain)
+	}
+}
+
+func TestDowsingPointsAtAHiddenSafeCell(t *testing.T) {
+	for seed := int64(1); seed <= 500; seed++ {
+		run := NewRun(seed, true, false)
+		run.AddPowerUp(PowerUpDef{ID: PowerUpDowsing})
+		run.AddPowerUp(PowerUpDef{ID: PowerUpScout})
+		run.AddPowerUp(PowerUpDef{ID: PowerUpXRay})
+		run.StartNextFloor()
+		g := run.CurrentGame
+		if c := g.Board.GetCell(g.CursorPos.X, g.CursorPos.Y); c.Revealed || c.HasMonster {
+			t.Fatalf("seed %d: starts on %+v", seed, *c)
+		}
+	}
+}
+
+func TestTotalTimeStopsWithTheRun(t *testing.T) {
+	run := NewRun(42, true, false)
+	run.StartNextFloor()
+	run.CompleteFloor()
+	was := run.TotalTime()
+	time.Sleep(5 * time.Millisecond)
+	if run.TotalTime() != was {
+		t.Error("the clock ran on after the last floor ended")
 	}
 }

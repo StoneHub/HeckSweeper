@@ -24,12 +24,7 @@ func SetStore(s *storage.Store) {
 func gameHandler(sess ssh.Session) (tea.Model, []tea.ProgramOption) {
 	seed := time.Now().UnixNano()
 
-	// Identify player by SSH key fingerprint (if provided)
-	playerID := "anon"
 	playerName := ""
-	if pubKey := sess.PublicKey(); pubKey != nil {
-		playerID = gossh.FingerprintSHA256(pubKey)
-	}
 
 	// Check for player name env var
 	if name := getEnv(sess, "PLAYER_NAME"); name != "" {
@@ -37,6 +32,8 @@ func gameHandler(sess ssh.Session) (tea.Model, []tea.ProgramOption) {
 	} else if sess.User() != "" {
 		playerName = sess.User()
 	}
+
+	playerID := playerIDFor(sess.PublicKey(), playerName)
 
 	// Record player in store
 	if gameStore != nil {
@@ -46,6 +43,18 @@ func gameHandler(sess ssh.Session) (tea.Model, []tea.ProgramOption) {
 	model := ui.NewModelWithStore(seed, true, gameStore, playerID, playerName)
 
 	return model, []tea.ProgramOption{tea.WithAltScreen()}
+}
+
+// playerIDFor identifies a player by SSH key fingerprint. Without a key the name
+// has to do, or one guest's daily score would replace another's.
+func playerIDFor(key ssh.PublicKey, name string) string {
+	switch {
+	case key != nil:
+		return gossh.FingerprintSHA256(key)
+	case name != "":
+		return "anon:" + name
+	}
+	return "anon"
 }
 
 // getEnv reads an environment variable from the SSH session

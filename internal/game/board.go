@@ -142,6 +142,34 @@ func (b *Board) RevealCell(x, y int) (hitMonster bool, cellsRevealed int) {
 	return false, cellsRevealed
 }
 
+// FlagObvious flags every hidden cell that an open number proves is a monster,
+// and returns how many it flagged (for Flag Master)
+func (b *Board) FlagObvious() int {
+	flagged := 0
+	for i := range b.Cells {
+		c := &b.Cells[i]
+		if !c.Revealed || c.HasMonster || c.ThreatCount == 0 {
+			continue
+		}
+		hidden := []int{}
+		for _, n := range b.GetNeighborIndices(i) {
+			if !b.Cells[n].Revealed {
+				hidden = append(hidden, n)
+			}
+		}
+		if len(hidden) != c.ThreatCount {
+			continue
+		}
+		for _, n := range hidden {
+			if !b.Cells[n].Flagged {
+				b.Cells[n].Flagged = true
+				flagged++
+			}
+		}
+	}
+	return flagged
+}
+
 // RevealAllMonsters reveals all monster cells (called on loss)
 func (b *Board) RevealAllMonsters() {
 	for i := range b.Cells {

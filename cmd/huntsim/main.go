@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"sort"
+	"sync"
 
 	"github.com/stonehub/hecksweeper/internal/hunt"
 )
@@ -18,8 +19,19 @@ func main() {
 	for _, b := range hunt.Bots {
 		ends := map[hunt.State]int{}
 		turns, hearts, wounds := []int{}, 0, 0
-		for s := 1; s <= *n; s++ {
-			h := b.Play(int64(s))
+		played := make([]*hunt.Hunt, *n)
+		var wg sync.WaitGroup
+		for w := 0; w < 4; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := w; i < *n; i += 4 {
+					played[i] = b.Play(int64(i + 1))
+				}
+			}()
+		}
+		wg.Wait()
+		for _, h := range played {
 			ends[h.State]++
 			turns = append(turns, h.Turn)
 			hearts += h.Hearts

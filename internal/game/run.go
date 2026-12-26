@@ -84,6 +84,7 @@ func (r *Run) StartNextFloor() {
 	}
 
 	r.FloorStarted = time.Now()
+	r.LastSnapshot = nil // Time Warp must not rewind into the floor before
 
 	// Apply floor-start power-ups (Scout, X-Ray, Dowsing)
 	ApplyFloorStartPowerUps(r)
@@ -99,7 +100,11 @@ func (r *Run) CompleteFloor() FloorResult {
 	cleared := g.Board.IsWon()
 	elapsed := time.Since(r.FloorStarted)
 
-	score := CalculateFloorScore(cellsRevealed, g.MoveCount, elapsed, r.FloorNum)
+	speed := 1.0
+	if r.HasPowerUp(PowerUpSwiftBoots) {
+		speed = 1.5
+	}
+	score := CalculateFloorScore(cellsRevealed, g.MoveCount, elapsed, r.FloorNum, speed)
 
 	result := FloorResult{
 		Floor:         r.FloorNum,
@@ -113,18 +118,20 @@ func (r *Run) CompleteFloor() FloorResult {
 
 	r.FloorHistory = append(r.FloorHistory, result)
 	r.TotalScore += score
+	r.LastFloorEnded = time.Now()
 
 	return result
 }
 
-// CalculateFloorScore computes the score for a single floor
-func CalculateFloorScore(cellsRevealed, moves int, elapsed time.Duration, floor int) int {
+// CalculateFloorScore computes the score for a single floor. speed multiplies
+// the speed bonus.
+func CalculateFloorScore(cellsRevealed, moves int, elapsed time.Duration, floor int, speed float64) int {
 	baseScore := float64(cellsRevealed) * 10
 
 	// Speed bonus: up to 500 points, decaying over 2 minutes
 	timeLimitSec := 120.0
 	elapsedSec := elapsed.Seconds()
-	speedBonus := math.Max(0, (timeLimitSec-elapsedSec)*500/timeLimitSec)
+	speedBonus := math.Max(0, (timeLimitSec-elapsedSec)*500/timeLimitSec) * speed
 
 	// Efficiency bonus: fewer moves = more bonus
 	if moves == 0 {
@@ -152,8 +159,12 @@ func (r *Run) TotalFloorsCleared() int {
 	return count
 }
 
-// TotalTime returns the total run duration
+// TotalTime is how long the run took, up to the last floor finished. Time spent
+// looking at the summary does not count.
 func (r *Run) TotalTime() time.Duration {
+	if !r.LastFloorEnded.IsZero() {
+		return r.LastFloorEnded.Sub(r.StartedAt)
+	}
 	return time.Since(r.StartedAt)
 }
 

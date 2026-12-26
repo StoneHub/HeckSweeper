@@ -49,7 +49,7 @@ type ActivePowerUp struct {
 var powerUpCatalog = []PowerUpDef{
 	{PowerUpScout, "Scout", "Reveal a random 3x3 safe area at floor start", Common},
 	{PowerUpShield, "Shield", "Survive one monster hit (consumed on use)", Rare},
-	{PowerUpDowsing, "Dowsing Rod", "First reveal on each floor is guaranteed safe", Common},
+	{PowerUpDowsing, "Dowsing Rod", "Start every floor with the cursor on a safe cell", Common},
 	{PowerUpXRay, "X-Ray", "Reveal all edge cells at floor start", Uncommon},
 	{PowerUpLuckyCharm, "Lucky Charm", "Reduce monster density by 2% on future floors", Uncommon},
 	{PowerUpSwiftBoots, "Swift Boots", "+50% speed bonus multiplier", Common},
@@ -167,11 +167,12 @@ func ApplyFloorStartPowerUps(run *Run) {
 		case PowerUpLuckyCharm:
 			// Lucky Charm effect is applied during board generation (density reduction)
 			// Handled in Run.StartNextFloor
-
-		case PowerUpDowsing:
-			// Dowsing Rod makes the cursor start on a safe cell
-			applyDowsing(g)
 		}
+	}
+
+	// Last, so Scout or X-Ray cannot open the cell it points at
+	if run.HasPowerUp(PowerUpDowsing) {
+		applyDowsing(g)
 	}
 }
 

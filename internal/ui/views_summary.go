@@ -81,7 +81,13 @@ func (m Model) renderSummary() string {
 		b.WriteString(statsStyle.Render("  Floor breakdown:"))
 		b.WriteString("\n")
 
-		for _, f := range m.run.FloorHistory {
+		floors := m.run.FloorHistory
+		if room := max(1, m.height-8); m.height > 0 && len(floors) > room {
+			b.WriteString(statsStyle.Render(fmt.Sprintf("    ... %d floors above", len(floors)-room)))
+			b.WriteString("\n")
+			floors = floors[len(floors)-room:]
+		}
+		for _, f := range floors {
 			status := "Cleared"
 			if !f.Cleared {
 				status = "Died"

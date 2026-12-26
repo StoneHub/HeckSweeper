@@ -29,6 +29,8 @@ func transitionTickCmd() tea.Cmd {
 // Update handles messages and updates the model (required by bubbletea)
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
 		return m.handleKeyPress(msg)
 	case deathRevealTickMsg:
@@ -85,7 +87,7 @@ func (m Model) handleTitleKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "m":
 		m.startHunt()
 	case "l":
-		m.showLeaderboard("daily")
+		m.showLeaderboard("daily", daily.DateString())
 	case "q", "esc":
 		m.quitting = true
 		return m, tea.Quit
@@ -128,11 +130,18 @@ func (m Model) handlePlayingKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// Actions
 	case " ", "enter":
+		cell := g.Board.GetCell(g.CursorPos.X, g.CursorPos.Y)
+		if cell.Revealed || cell.Flagged {
+			return m, nil // nothing to open, and nothing for Time Warp to rewind
+		}
 		// Save snapshot for Time Warp undo
 		if m.run.HasPowerUp(game.PowerUpTimeWarp) && m.run.UndoUsedFloor != m.run.FloorNum {
 			m.run.SaveSnapshot()
 		}
 		g.RevealAtCursor()
+		if g.State == constants.GameStatePlaying && m.run.HasPowerUp(game.PowerUpFlagMaster) {
+			g.FlagCount += g.Board.FlagObvious()
+		}
 		// Check if floor was cleared or player died
 		if g.State == constants.GameStateWon {
 			m.lastResult = m.run.CompleteFloor()
@@ -298,7 +307,11 @@ func (m Model) handleSummaryKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.seed++
 		m.startNewRun(false)
 	case "l":
-		m.showLeaderboard("daily")
+		date := daily.DateString()
+		if m.run.IsDaily { // it may have begun before midnight
+			date = daily.DateStringFor(m.run.StartedAt)
+		}
+		m.showLeaderboard("daily", date)
 	case "q", "esc":
 		m.runState = constants.RunStateTitle
 	}
@@ -309,9 +322,9 @@ func (m Model) handleSummaryKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) handleLeaderboardKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "d":
-		m.showLeaderboard("daily")
+		m.showLeaderboard("daily", m.leaderboardDate)
 	case "a":
-		m.showLeaderboard("alltime")
+		m.showLeaderboard("alltime", m.leaderboardDate)
 	case "b", "q", "esc":
 		m.runState = constants.RunStateTitle
 	}
@@ -319,9 +332,9 @@ func (m Model) handleLeaderboardKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // showLeaderboard loads and displays leaderboard data
-func (m *Model) showLeaderboard(tab string) {
+func (m *Model) showLeaderboard(tab, date string) {
 	m.leaderboardTab = tab
-	m.leaderboardDate = daily.DateString()
+	m.leaderboardDate = date
 
 	if m.store != nil {
 		if tab == "daily" {
