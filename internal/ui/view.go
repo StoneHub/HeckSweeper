@@ -2,15 +2,69 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stonehub/hecksweeper/internal/constants"
 	"github.com/stonehub/hecksweeper/internal/game"
 )
 
 // View renders the UI (required by bubbletea)
 func (m Model) View() string {
+	return m.fit(m.screen())
+}
+
+// fit drops empty lines from a screen taller than the terminal, last ones
+// first. Otherwise bubbletea cuts off the top, and with it the first choice.
+func (m Model) fit(screen string) string {
+	lines := strings.Split(screen, "\n")
+	over := len(lines) - m.height
+	if m.height == 0 || over <= 0 {
+		return screen
+	}
+	empties := []string{" "}
+	if m.runState == constants.RunStatePowerUp {
+		empties = append(empties, " │║") // the padding inside its boxes
+	}
+	for _, empty := range empties {
+		for i := len(lines) - 1; i >= 0 && over > 0; i-- {
+			if strings.Trim(ansi.Strip(lines[i]), empty) == "" {
+				lines = slices.Delete(lines, i, i+1)
+				over--
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// powerUpLine lists the power-ups in hand, wrapped to the terminal. Deep runs
+// collect several Shields, so repeats are counted.
+func (m Model) powerUpLine(label string) string {
+	names, count := []string{}, map[string]int{}
+	for _, name := range m.run.PowerUpNames() {
+		if count[name]++; count[name] == 1 {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	for i, name := range names {
+		if count[name] > 1 {
+			names[i] = fmt.Sprintf("%s x%d", name, count[name])
+		}
+	}
+	style := statsStyle
+	line := label + strings.Join(names, ", ")
+	if room := m.width - 4; m.width > 0 && lipgloss.Width(line)+2 > room {
+		style = style.Width(max(room, 20))
+	}
+	return style.Render(line) + "\n"
+}
+
+func (m Model) screen() string {
 	if m.quitting {
 		return ""
 	}
@@ -62,7 +116,7 @@ func (m Model) renderPlaying() string {
 		g.MoveCount,
 		g.FlagCount,
 		g.Board.RemainingSafe,
-		m.seed,
+		m.run.Seed,
 	)
 	b.WriteString(statsStyle.Render(stats))
 	b.WriteString("\n\n")
@@ -72,11 +126,7 @@ func (m Model) renderPlaying() string {
 	b.WriteString("\n")
 
 	// Active power-ups
-	if names := m.run.PowerUpNames(); len(names) > 0 {
-		puStr := fmt.Sprintf("Power-ups: %s", strings.Join(names, ", "))
-		b.WriteString(statsStyle.Render(puStr))
-		b.WriteString("\n")
-	}
+	b.WriteString(m.powerUpLine("Power-ups: "))
 
 	// Help text (show undo key when Time Warp is available)
 	helpText := "Arrow/WASD: Move  |  Space/Enter: Reveal  |  F: Flag  |  Esc: Quit run"
@@ -128,11 +178,7 @@ func (m Model) renderTransition() string {
 	b.WriteString(statsStyle.Render(info))
 	b.WriteString("\n\n")
 
-	if names := m.run.PowerUpNames(); len(names) > 0 {
-		puStr := fmt.Sprintf("  Power-ups: %s", strings.Join(names, ", "))
-		b.WriteString(statsStyle.Render(puStr))
-		b.WriteString("\n")
-	}
+	b.WriteString(m.powerUpLine("  Power-ups: "))
 
 	b.WriteString(helpStyle.Render("Press any key to skip"))
 

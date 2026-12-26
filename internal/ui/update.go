@@ -29,6 +29,8 @@ func transitionTickCmd() tea.Cmd {
 // Update handles messages and updates the model (required by bubbletea)
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
 		return m.handleKeyPress(msg)
 	case deathRevealTickMsg:
@@ -128,11 +130,18 @@ func (m Model) handlePlayingKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// Actions
 	case " ", "enter":
+		cell := g.Board.GetCell(g.CursorPos.X, g.CursorPos.Y)
+		if cell.Revealed || cell.Flagged {
+			return m, nil // nothing to open, and nothing for Time Warp to rewind
+		}
 		// Save snapshot for Time Warp undo
 		if m.run.HasPowerUp(game.PowerUpTimeWarp) && m.run.UndoUsedFloor != m.run.FloorNum {
 			m.run.SaveSnapshot()
 		}
 		g.RevealAtCursor()
+		if g.State == constants.GameStatePlaying && m.run.HasPowerUp(game.PowerUpFlagMaster) {
+			g.FlagCount += g.Board.FlagObvious()
+		}
 		// Check if floor was cleared or player died
 		if g.State == constants.GameStateWon {
 			m.lastResult = m.run.CompleteFloor()

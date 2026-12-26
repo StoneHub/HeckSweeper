@@ -3,6 +3,7 @@ package storage
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -56,7 +57,12 @@ func (s *Store) save() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.filePath, raw, 0644)
+	// Write beside it, then swap: a crash halfway must not lose every score.
+	next := s.filePath + ".new"
+	if err := os.WriteFile(next, raw, 0644); err != nil {
+		return err
+	}
+	return os.Rename(next, s.filePath)
 }
 
 // RecordPlayer creates or updates a player record
@@ -131,8 +137,9 @@ func (s *Store) GetAllTimeLeaderboard(limit int, currentPlayerID string) []Leade
 
 // buildLeaderboard sorts and formats scores into leaderboard entries
 func (s *Store) buildLeaderboard(scores []Score, limit int, currentPlayerID string) []LeaderboardEntry {
-	// Sort by score descending
-	sort.Slice(scores, func(i, j int) bool {
+	// Sort a copy by score, best first: several players read at once
+	scores = slices.Clone(scores)
+	sort.SliceStable(scores, func(i, j int) bool {
 		return scores[i].Score > scores[j].Score
 	})
 

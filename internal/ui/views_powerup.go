@@ -51,10 +51,7 @@ func (m Model) renderPowerUpSelection() string {
 	b.WriteString("\n")
 
 	// Show current power-ups
-	if names := m.run.PowerUpNames(); len(names) > 0 {
-		b.WriteString(statsStyle.Render(fmt.Sprintf("  Current: %s", strings.Join(names, ", "))))
-		b.WriteString("\n")
-	}
+	b.WriteString(m.powerUpLine("  Current: "))
 
 	b.WriteString(helpStyle.Render("Press 1, 2, or 3 to choose  |  Esc to end run"))
 

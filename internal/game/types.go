@@ -68,16 +68,17 @@ type BoardSnapshot struct {
 
 // Run represents a multi-floor roguelite run
 type Run struct {
-	Seed          int64
-	FloorNum      int
-	TotalScore    int
-	PowerUps      []ActivePowerUp
-	CurrentGame   *Game
-	FloorHistory  []FloorResult
-	StartedAt     time.Time
-	FloorStarted  time.Time
-	IsDaily       bool
-	UseUnicode    bool
-	LastSnapshot  *BoardSnapshot
-	UndoUsedFloor int
+	Seed           int64
+	FloorNum       int
+	TotalScore     int
+	PowerUps       []ActivePowerUp
+	CurrentGame    *Game
+	FloorHistory   []FloorResult
+	StartedAt      time.Time
+	FloorStarted   time.Time
+	LastFloorEnded time.Time
+	IsDaily        bool
+	UseUnicode     bool
+	LastSnapshot   *BoardSnapshot
+	UndoUsedFloor  int
 }

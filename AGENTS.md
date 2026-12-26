@@ -3,6 +3,7 @@
 The game is now the Go version in `cmd/` and `internal/`. The PowerShell notes below describe the retired first version in `src/`.
 
 - Run: `go run ./cmd/hecksweeper` (`-seed 24` replays a board). Test: `go test ./...`.
+- Robots play the real screens in `internal/ui/soak_test.go`. After a change to `internal/game` or `internal/ui`, run `go test ./internal/ui -run Soak -soak 1000 -v` (about two minutes). `-seed 17 -player clumsy` replays a failure.
 - `internal/hunt` is pure and seeded: the same seed and actions always replay. After changing its rules, run `go run ./cmd/huntsim`. Robots that read the numbers should win far more often than the blind one.
 
 ## Project Structure & Module Organization

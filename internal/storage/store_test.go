@@ -3,6 +3,7 @@ package storage
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -196,5 +197,28 @@ func TestStoreEmptyFile(t *testing.T) {
 	}
 	if store == nil {
 		t.Fatal("Store should not be nil")
+	}
+}
+
+// Run with -race: two players opening the leaderboard sorted the same list at
+// once, which could lose scores.
+func TestLeaderboardLeavesTheScoresAlone(t *testing.T) {
+	store, _ := NewStore(tempStorePath(t))
+	for i := 0; i < 50; i++ {
+		store.SubmitScore(Score{PlayerID: "p", Score: i})
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			store.GetAllTimeLeaderboard(10, "p")
+		}()
+	}
+	wg.Wait()
+	for i, s := range store.data.Scores {
+		if s.Score != i {
+			t.Fatalf("score %d moved: now %d", i, s.Score)
+		}
 	}
 }

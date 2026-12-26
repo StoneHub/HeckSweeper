@@ -19,6 +19,7 @@ type Model struct {
 	seed           int64
 	useUnicode     bool
 	quitting       bool
+	width, height  int        // the terminal's, or 0 until it tells us
 	hunt           *hunt.Hunt // The "Something Moves" hunt, when one is on
 
 	// Animation state
@@ -85,7 +86,7 @@ func (m *Model) submitScore() {
 	score := storage.Score{
 		PlayerID:   m.playerID,
 		PlayerName: m.playerName,
-		Date:       daily.DateString(),
+		Date:       daily.DateStringFor(m.run.StartedAt), // a daily belongs to the day it began
 		Score:      m.run.TotalScore,
 		Floors:     m.run.TotalFloorsCleared(),
 		DurationMs: m.run.TotalTime().Milliseconds(),
