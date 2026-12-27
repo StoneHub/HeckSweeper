@@ -31,7 +31,7 @@ func main() {
 		os.Exit(1)
 	}
 	if store != nil {
-		err = store.Err()
+		err = store.Flush()
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Your scores were not saved: %v\n", err)
@@ -49,12 +49,7 @@ func openScores() (*storage.Store, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, "scores.json")
-	store, err := storage.NewStore(path)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return store, nil
+	return storage.NewStore(filepath.Join(dir, "scores.json"))
 }
 
 func playerName() string {

@@ -37,7 +37,11 @@ func (m Model) renderTitle() string {
 	b.WriteString(menuStyle.Render(strings.Join(menuItems, "\n")))
 	b.WriteString("\n\n")
 
-	b.WriteString(helpStyle.Render(fmt.Sprintf("  Seed: %d", m.seed)))
+	seed := fmt.Sprintf("  Seed: %d", m.seed)
+	if m.notSaved { // the ways back here can skip the summary, which says so too
+		seed += "  |  Your last score could not be saved."
+	}
+	b.WriteString(helpStyle.Render(seed))
 
 	return boardContainerStyle.Render(b.String())
 }

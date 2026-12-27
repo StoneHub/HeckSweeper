@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/stonehub/hecksweeper/internal/constants"
 	"github.com/stonehub/hecksweeper/internal/daily"
 	"github.com/stonehub/hecksweeper/internal/game"
@@ -202,8 +203,28 @@ func TestSaysWhenAScoreIsNotSaved(t *testing.T) {
 	if view := end(store).View(); !strings.Contains(view, note) {
 		t.Fatalf("a failed save goes unmentioned:\n%s", view)
 	}
-	m := end(nil)
+	m := press(NewModelWithStore(1, true, store, "me", "me"), "n")
+	m.submitScore()
+	m.runState = constants.RunStateDead
+	if view := press(m, "esc").View(); !strings.Contains(view, note) || lipgloss.Width(view) > 80 {
+		t.Fatalf("leaving past the summary hides it:\n%s", view)
+	}
+	m = end(nil)
 	if !strings.Contains(m.View(), note) || !strings.Contains(press(m, "l").View(), "not being saved") {
 		t.Fatal("with nowhere to save, it does not say so")
+	}
+}
+
+func TestLongNamesFitTheLeaderboard(t *testing.T) {
+	store, err := storage.NewStore(t.TempDir() + "/scores.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 12; i++ {
+		store.SubmitScore(storage.Score{PlayerID: fmt.Sprint(i % 2), PlayerName: "firstname.lastname.the.third", Score: 90 + i})
+	}
+	view := press(NewModelWithStore(1, true, store, "1", ""), "l", "a").View()
+	if lipgloss.Height(view) > 24 || !strings.Contains(view, "firstname… (you)") && !strings.Contains(view, "firstname.… (you)") {
+		t.Fatalf("%d lines:\n%s", lipgloss.Height(view), view)
 	}
 }

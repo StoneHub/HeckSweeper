@@ -3,6 +3,7 @@ package storage
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -327,7 +328,7 @@ func TestAFailedSaveIsReportedAndTriedAgain(t *testing.T) {
 	if err := os.MkdirAll(blocked, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if store.SubmitScore(Score{PlayerID: "p", Score: 2}) == nil || store.Err() == nil || failures != 1 {
+	if store.SubmitScore(Score{PlayerID: "p", Score: 2}) == nil || store.Flush() == nil || failures != 2 {
 		t.Fatalf("the failed save went by in silence (%d reported)", failures)
 	}
 	if len(store.GetAllTimeLeaderboard(10, "p")) != 2 {
@@ -341,8 +342,8 @@ func TestAFailedSaveIsReportedAndTriedAgain(t *testing.T) {
 	}
 	other, _ := NewStore(path)
 	other.SubmitScore(Score{PlayerID: "q", Score: 3})
-	if err := store.SubmitScore(Score{PlayerID: "p", Score: 4}); err != nil || store.Err() != nil {
-		t.Fatal(err, store.Err())
+	if err := store.SubmitScore(Score{PlayerID: "p", Score: 4}); err != nil || store.Flush() != nil {
+		t.Fatal(err)
 	}
 	if again, _ := NewStore(path); len(again.data.Scores) != 4 {
 		t.Fatalf("%d scores saved, want all 4", len(again.data.Scores))
@@ -374,5 +375,67 @@ func TestALostFileIsWrittenAgainInFull(t *testing.T) {
 	store.SubmitScore(Score{PlayerID: "p", Score: 2})
 	if again, _ := NewStore(path); len(again.data.Scores) != 2 {
 		t.Fatalf("%d scores saved, want 2", len(again.data.Scores))
+	}
+}
+
+// Each goroutine is a game of its own, as in two terminals.
+func TestGamesSavingAtOnceKeepEveryScore(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no lock there")
+	}
+	path := tempStorePath(t)
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		store, _ := NewStore(path)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				if err := store.SubmitScore(Score{PlayerID: "p", Score: 1}); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if again, err := NewStore(path); err != nil || len(again.data.Scores) != 160 {
+		t.Fatalf("%d scores saved, want 160 (%v)", len(again.data.Scores), err)
+	}
+}
+
+// A disk that fills up halfway through leaves half a file, which is ours to mend.
+func TestMendsAFileItDamagedItself(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	if err := os.WriteFile(path, []byte("{half a fi"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	store.torn = true
+	if err := store.SubmitScore(Score{PlayerID: "p", Score: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := NewStore(path); err != nil || len(again.data.Scores) != 2 {
+		t.Fatalf("not mended: %v", err)
+	}
+}
+
+func TestFlushSavesTheLastScore(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	if err := os.MkdirAll(path+".new/in-the-way", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if store.SubmitScore(Score{PlayerID: "p", Score: 1}) == nil {
+		t.Fatal("the first save failed in silence")
+	}
+	if err := os.RemoveAll(path + ".new"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := NewStore(path); len(again.data.Scores) != 1 {
+		t.Fatalf("%d scores saved, want 1", len(again.data.Scores))
 	}
 }

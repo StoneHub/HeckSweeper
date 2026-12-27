@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/stonehub/hecksweeper/internal/storage"
@@ -92,10 +93,19 @@ func (m Model) renderLeaderboard() string {
 
 func renderLeaderboardEntry(e storage.LeaderboardEntry) string {
 	rankStr := fmt.Sprintf("%d.", e.Rank)
-	name := e.PlayerName
-
+	name, you := e.PlayerName, ""
 	if e.IsYou {
-		name = youStyle.Render(name + " (you)")
+		you = " (you)"
+	}
+	if room := nameStyle.GetWidth() - 1 - len(you); lipgloss.Width(name) > room {
+		for lipgloss.Width(name) >= room { // a cell for the dots
+			_, last := utf8.DecodeLastRuneInString(name)
+			name = name[:len(name)-last]
+		}
+		name += "…"
+	}
+	if e.IsYou {
+		name = youStyle.Render(name + you)
 	}
 
 	return fmt.Sprintf("  %s%s%s%s",

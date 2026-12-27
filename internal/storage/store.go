@@ -3,6 +3,7 @@ package storage
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ type Store struct {
 	data     storeData
 	waiting  []func() // changes the file does not have yet
 	err      error    // why, or nil
+	torn     bool     // our own last write stopped halfway through the file
 
 	Failed func(error) // told about every save that fails, if set
 }
@@ -38,6 +40,8 @@ func NewStore(filePath string) (*Store, error) {
 	return &Store{filePath: filePath, data: data}, nil
 }
 
+var errDamaged = errors.New("the file is damaged")
+
 // load reads the file. One that is not there yet, or is empty, has no scores.
 func load(filePath string) (storeData, error) {
 	data := storeData{Players: make(map[string]Player), Scores: []Score{}}
@@ -47,7 +51,7 @@ func load(filePath string) (storeData, error) {
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &data); err != nil {
-			return data, err
+			return data, fmt.Errorf("%s: %w: %w", filePath, errDamaged, err)
 		}
 	}
 	if data.Players == nil {
@@ -63,8 +67,13 @@ func (s *Store) change(apply func()) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	defer lockFolder(filepath.Dir(s.realPath()))()
+
 	s.waiting = append(s.waiting, apply)
 	data, err := load(s.filePath)
+	if s.torn && errors.Is(err, errDamaged) {
+		data, err = storeData{}, nil
+	}
 	if err == nil && len(data.Players)+len(data.Scores) > 0 {
 		s.data = data
 		for _, again := range s.waiting {
@@ -77,18 +86,23 @@ func (s *Store) change(apply func()) error {
 		err = s.save()
 	}
 	if s.err = err; err == nil {
-		s.waiting = nil
+		s.waiting, s.torn = nil, false
 	} else if s.Failed != nil {
 		s.Failed(err)
 	}
 	return err
 }
 
-// Err says why some scores are not in the file, or nil when all of them are.
-func (s *Store) Err() error {
+// Flush tries once more to save what is still waiting. It returns why it cannot,
+// or nil when every score is in the file.
+func (s *Store) Flush() error {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.err
+	saved := s.err == nil
+	s.mu.RUnlock()
+	if saved {
+		return nil
+	}
+	return s.change(func() {})
 }
 
 // save persists the store to disk (caller must hold lock)
@@ -97,20 +111,16 @@ func (s *Store) save() error {
 	if err != nil {
 		return err
 	}
-	path := s.filePath
-	info, err := os.Stat(path)
-	if err != nil { // the first save: no older scores to protect
-		return os.WriteFile(path, raw, 0644)
-	}
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
+	path, mode := s.realPath(), fs.FileMode(0644)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
 	}
 	// Write beside it, then swap: a crash or a full disk halfway must not lose
 	// every score.
 	next := path + ".new"
-	err = os.WriteFile(next, raw, info.Mode().Perm())
+	err = os.WriteFile(next, raw, mode)
 	if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) {
-		return os.WriteFile(path, raw, 0644) // the folder is closed to us, the file is not
+		return s.writeOver(path, raw) // the folder is closed to us, the file is not
 	}
 	if err != nil {
 		_ = os.Remove(next)
@@ -118,9 +128,32 @@ func (s *Store) save() error {
 	}
 	if os.Rename(next, path) != nil { // such as a file mounted on its own
 		_ = os.Remove(next)
-		return os.WriteFile(path, raw, 0644)
+		return s.writeOver(path, raw)
 	}
 	return nil
+}
+
+// writeOver writes the file in place. If that stops halfway the file is damaged,
+// but by us, so the next save may replace it.
+func (s *Store) writeOver(path string, raw []byte) error {
+	err := os.WriteFile(path, raw, 0644)
+	s.torn = err != nil
+	return err
+}
+
+// realPath follows links, also to a file that is not there yet.
+func (s *Store) realPath() string {
+	if real, err := filepath.EvalSymlinks(s.filePath); err == nil {
+		return real
+	}
+	to, err := os.Readlink(s.filePath)
+	if err != nil {
+		return s.filePath
+	}
+	if !filepath.IsAbs(to) {
+		to = filepath.Join(filepath.Dir(s.filePath), to)
+	}
+	return to
 }
 
 // RecordPlayer creates or updates a player record
