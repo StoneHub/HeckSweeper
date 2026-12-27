@@ -67,10 +67,14 @@ func (s *Store) change(apply func()) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	defer lockFolder(filepath.Dir(s.realPath()))()
+	unlock, err := lockFolder(filepath.Dir(s.realPath()))
+	defer unlock()
 
 	s.waiting = append(s.waiting, apply)
-	data, err := load(s.filePath)
+	var data storeData
+	if err == nil {
+		data, err = load(s.filePath)
+	}
 	if s.torn && errors.Is(err, errDamaged) {
 		data, err = storeData{}, nil
 	}
@@ -93,13 +97,16 @@ func (s *Store) change(apply func()) error {
 	return err
 }
 
-// Flush tries once more to save what is still waiting. It returns why it cannot,
-// or nil when every score is in the file.
-func (s *Store) Flush() error {
+// Saved says whether every score is in the file.
+func (s *Store) Saved() bool {
 	s.mu.RLock()
-	saved := s.err == nil
-	s.mu.RUnlock()
-	if saved {
+	defer s.mu.RUnlock()
+	return s.err == nil
+}
+
+// Flush tries once more to save what is still waiting, and returns why it cannot.
+func (s *Store) Flush() error {
+	if s.Saved() {
 		return nil
 	}
 	return s.change(func() {})
@@ -136,24 +143,33 @@ func (s *Store) save() error {
 // writeOver writes the file in place. If that stops halfway the file is damaged,
 // but by us, so the next save may replace it.
 func (s *Store) writeOver(path string, raw []byte) error {
-	err := os.WriteFile(path, raw, 0644)
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	if err != nil {
+		return err // nothing touched
+	}
+	_, err = file.Write(raw)
+	err = errors.Join(err, file.Close())
 	s.torn = err != nil
 	return err
 }
 
 // realPath follows links, also to a file that is not there yet.
 func (s *Store) realPath() string {
-	if real, err := filepath.EvalSymlinks(s.filePath); err == nil {
+	path := s.filePath
+	if real, err := filepath.EvalSymlinks(path); err == nil {
 		return real
 	}
-	to, err := os.Readlink(s.filePath)
-	if err != nil {
-		return s.filePath
+	for range 40 { // as many links as systems follow, in case they go in circles
+		to, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(filepath.Dir(path), to)
+		}
+		path = to
 	}
-	if !filepath.IsAbs(to) {
-		to = filepath.Join(filepath.Dir(s.filePath), to)
-	}
-	return to
+	return path
 }
 
 // RecordPlayer creates or updates a player record

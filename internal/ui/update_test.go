@@ -209,6 +209,13 @@ func TestSaysWhenAScoreIsNotSaved(t *testing.T) {
 	if view := press(m, "esc").View(); !strings.Contains(view, note) || lipgloss.Width(view) > 80 {
 		t.Fatalf("leaving past the summary hides it:\n%s", view)
 	}
+	m = press(m, "esc")
+	if err := os.WriteFile(path, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Flush(); err != nil || strings.Contains(m.View(), note) {
+		t.Fatalf("saved after all, and it still complains: %v", err)
+	}
 	m = end(nil)
 	if !strings.Contains(m.View(), note) || !strings.Contains(press(m, "l").View(), "not being saved") {
 		t.Fatal("with nowhere to save, it does not say so")

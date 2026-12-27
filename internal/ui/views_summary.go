@@ -83,7 +83,7 @@ func (m Model) renderSummary() string {
 
 		floors := m.run.FloorHistory
 		used := 8
-		if m.notSaved {
+		if m.lostScore() {
 			used++
 		}
 		if room := max(1, m.height-used); m.height > 0 && len(floors) > room {
@@ -102,7 +102,7 @@ func (m Model) renderSummary() string {
 			b.WriteString("\n")
 		}
 	}
-	if m.notSaved {
+	if m.lostScore() {
 		b.WriteString(helpStyle.Render("This score could not be saved."))
 	}
 	b.WriteString("\n")

@@ -80,6 +80,12 @@ func (m *Model) startNewRun(isDaily bool) {
 	m.runState = constants.RunStatePlaying
 }
 
+// lostScore says whether the last score is still not in the store's file. A later
+// save may have put it there.
+func (m Model) lostScore() bool {
+	return m.notSaved && (m.store == nil || !m.store.Saved())
+}
+
 // submitScore saves the run score to the store (if available)
 func (m *Model) submitScore() {
 	m.notSaved = m.store == nil

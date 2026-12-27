@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+	"time"
 )
 
 func tempStorePath(t *testing.T) string {
@@ -295,7 +296,10 @@ func TestAFailedSaveKeepsTheOldScores(t *testing.T) {
 func TestFirstSaveFollowsALinkToANewFile(t *testing.T) {
 	dir := t.TempDir()
 	real, link := filepath.Join(dir, "real.json"), filepath.Join(dir, "link.json")
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink("between.json", link); err != nil {
+		t.Skip(err)
+	}
+	if err := os.Symlink(real, filepath.Join(dir, "between.json")); err != nil {
 		t.Skip(err)
 	}
 	store, _ := NewStore(link)
@@ -432,6 +436,34 @@ func TestFlushSavesTheLastScore(t *testing.T) {
 	if err := os.RemoveAll(path + ".new"); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := NewStore(path); len(again.data.Scores) != 1 {
+		t.Fatalf("%d scores saved, want 1", len(again.data.Scores))
+	}
+}
+
+// Another program may sit on the folder for good. The game must not hang with it.
+func TestALockedFolderDoesNotStopTheGame(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no lock there")
+	}
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	unlock, err := lockFolder(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	begun := time.Now()
+	err = store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	if waited := time.Since(begun); err == nil || waited > 5*time.Second {
+		t.Fatalf("waited %v, then %v", waited, err)
+	}
+	if len(store.GetAllTimeLeaderboard(10, "p")) != 1 {
+		t.Fatal("the score is not on the leaderboard")
+	}
+	unlock()
 	if err := store.Flush(); err != nil {
 		t.Fatal(err)
 	}

@@ -38,7 +38,7 @@ func (m Model) renderTitle() string {
 	b.WriteString("\n\n")
 
 	seed := fmt.Sprintf("  Seed: %d", m.seed)
-	if m.notSaved { // the ways back here can skip the summary, which says so too
+	if m.lostScore() { // the ways back here can skip the summary, which says so too
 		seed += "  |  Your last score could not be saved."
 	}
 	b.WriteString(helpStyle.Render(seed))
