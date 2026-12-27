@@ -287,3 +287,20 @@ func TestTotalTimeStopsWithTheRun(t *testing.T) {
 		t.Error("the clock ran on after the last floor ended")
 	}
 }
+
+func TestEachFloorHasItsOwnShareOfMines(t *testing.T) {
+	plain, lucky := NewRun(42, true, false), NewRun(42, true, false)
+	lucky.AddPowerUp(PowerUpDef{ID: PowerUpLuckyCharm})
+	for floor := 1; floor <= 20; floor++ {
+		plain.StartNextFloor()
+		lucky.StartNextFloor()
+		cfg := GetFloorConfig(floor)
+		want := int(float64(cfg.Width*cfg.Height) * cfg.MonsterDensity)
+		if got := len(plain.CurrentGame.Board.Monsters); got != want {
+			t.Errorf("floor %d: %d mines, want %d", floor, got, want)
+		}
+		if got := len(lucky.CurrentGame.Board.Monsters); got > want {
+			t.Errorf("floor %d: Lucky Charm raised the mines from %d to %d", floor, want, got)
+		}
+	}
+}
