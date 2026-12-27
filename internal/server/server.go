@@ -49,6 +49,7 @@ func Start(cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("could not initialize storage: %w", err)
 	}
+	store.Failed = func(err error) { log.Error("Could not save scores", "file", cfg.DataPath, "error", err) }
 	SetStore(store)
 
 	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))

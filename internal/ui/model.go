@@ -16,7 +16,7 @@ type Model struct {
 	lastResult     game.FloorResult
 	powerUpChoices []game.PowerUpDef // Current power-up options being offered
 	glyphs         constants.GlyphSet
-	seed           int64
+	seed           int64 // the next run's or hunt's, unless it is a daily
 	useUnicode     bool
 	quitting       bool
 	width, height  int        // the terminal's, or 0 until it tells us
@@ -28,7 +28,8 @@ type Model struct {
 	transitionTicks int            // Counter for transition animation
 
 	// Leaderboard and persistence
-	store              *storage.Store
+	store              *storage.Store // nil when scores cannot be kept
+	notSaved           bool           // the last score did not reach the store's file
 	playerID           string
 	playerName         string
 	leaderboardEntries []storage.LeaderboardEntry
@@ -52,7 +53,7 @@ func NewModel(seed int64, useUnicode bool) Model {
 	}
 }
 
-// NewModelWithStore creates a model with persistent storage (for server mode)
+// NewModelWithStore creates a model that keeps its scores
 func NewModelWithStore(seed int64, useUnicode bool, store *storage.Store, playerID, playerName string) Model {
 	m := NewModel(seed, useUnicode)
 	m.store = store
@@ -71,6 +72,8 @@ func (m *Model) startNewRun(isDaily bool) {
 	seed := m.seed
 	if isDaily {
 		seed = daily.Seed()
+	} else {
+		m.seed++
 	}
 	m.run = game.NewRun(seed, m.useUnicode, isDaily)
 	m.run.StartNextFloor()
@@ -79,6 +82,7 @@ func (m *Model) startNewRun(isDaily bool) {
 
 // submitScore saves the run score to the store (if available)
 func (m *Model) submitScore() {
+	m.notSaved = m.store == nil
 	if m.store == nil || m.run == nil {
 		return
 	}
@@ -93,5 +97,5 @@ func (m *Model) submitScore() {
 		Seed:       m.run.Seed,
 		IsDaily:    m.run.IsDaily,
 	}
-	m.store.SubmitScore(score)
+	m.notSaved = m.store.SubmitScore(score) != nil
 }

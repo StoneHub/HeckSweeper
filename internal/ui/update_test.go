@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -143,5 +144,66 @@ func TestDailyShowsItsOwnSeed(t *testing.T) {
 	m := press(NewModel(29, true), "d")
 	if !strings.Contains(m.View(), fmt.Sprintf("Seed: %d", daily.Seed())) {
 		t.Fatalf("wrong seed on screen:\n%s", m.View())
+	}
+}
+
+func TestEveryNewRunIsANewBoard(t *testing.T) {
+	m := press(NewModel(24, true), "n")
+	if m.run.Seed != 24 {
+		t.Fatalf("the first run has seed %d, not the one asked for", m.run.Seed)
+	}
+	seen := map[int64]bool{24: true}
+	for _, keys := range [][]string{{"esc", "n"}, {"esc", "d", "esc", "n"}, {"esc", "enter"}} {
+		m = press(m, keys...)
+		if seen[m.run.Seed] {
+			t.Fatalf("%v played seed %d again", keys, m.run.Seed)
+		}
+		seen[m.run.Seed] = true
+	}
+	m.runState = constants.RunStateSummary
+	if m = press(m, "n"); seen[m.run.Seed] {
+		t.Fatalf("the summary played seed %d again", m.run.Seed)
+	}
+	next := m.seed
+	if m = press(m, "esc"); !strings.Contains(m.View(), fmt.Sprintf("Seed: %d", next)) {
+		t.Fatal("the title does not show the next seed")
+	}
+	if m = press(m, "n"); m.run.Seed != next {
+		t.Fatalf("the title promised seed %d and played %d", next, m.run.Seed)
+	}
+}
+
+func TestEveryHuntIsANewBoard(t *testing.T) {
+	m := press(NewModel(24, true), "m")
+	first := fmt.Sprint(m.hunt.Board.Monsters)
+	if m = press(m, "esc", "m"); fmt.Sprint(m.hunt.Board.Monsters) == first {
+		t.Fatal("the same hunt again")
+	}
+}
+
+func TestSaysWhenAScoreIsNotSaved(t *testing.T) {
+	path := t.TempDir() + "/scores.json"
+	store, err := storage.NewStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const note = "could not be saved"
+	end := func(s *storage.Store) Model {
+		m := press(NewModelWithStore(1, true, s, "me", "me"), "n")
+		m.runState = constants.RunStateCleared
+		return press(m, "esc")
+	}
+	if view := end(store).View(); strings.Contains(view, note) {
+		t.Fatalf("it was saved:\n%s", view)
+	}
+	if err := os.WriteFile(path, []byte("{half"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if view := end(store).View(); !strings.Contains(view, note) {
+		t.Fatalf("a failed save goes unmentioned:\n%s", view)
+	}
+	m := end(nil)
+	if !strings.Contains(m.View(), note) || !strings.Contains(press(m, "l").View(), "not being saved") {
+		t.Fatal("with nowhere to save, it does not say so")
 	}
 }

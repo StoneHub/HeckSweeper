@@ -28,6 +28,7 @@ var (
 
 func (m *Model) startHunt() {
 	m.hunt = hunt.New(m.seed)
+	m.seed++
 	m.runState = constants.RunStateHunt
 }
 
@@ -51,7 +52,6 @@ func (m Model) handleHuntKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "f":
 		h.Flag()
 	case "r":
-		m.seed++
 		m.startHunt()
 	case "q", "esc":
 		m.hunt = nil

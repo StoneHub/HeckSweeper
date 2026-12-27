@@ -67,7 +67,10 @@ func (m Model) renderLeaderboard() string {
 
 	// Entries
 	entries := m.leaderboardEntries
-	if len(entries) == 0 {
+	if m.store == nil {
+		b.WriteString(helpStyle.Render("  Scores are not being saved."))
+		b.WriteString("\n")
+	} else if len(entries) == 0 {
 		b.WriteString(helpStyle.Render("  No scores yet. Be the first!"))
 		b.WriteString("\n")
 	} else {

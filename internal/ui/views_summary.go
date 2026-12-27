@@ -82,7 +82,11 @@ func (m Model) renderSummary() string {
 		b.WriteString("\n")
 
 		floors := m.run.FloorHistory
-		if room := max(1, m.height-8); m.height > 0 && len(floors) > room {
+		used := 8
+		if m.notSaved {
+			used++
+		}
+		if room := max(1, m.height-used); m.height > 0 && len(floors) > room {
 			b.WriteString(statsStyle.Render(fmt.Sprintf("    ... %d floors above", len(floors)-room)))
 			b.WriteString("\n")
 			floors = floors[len(floors)-room:]
@@ -97,6 +101,9 @@ func (m Model) renderSummary() string {
 			b.WriteString(statsStyle.Render(line))
 			b.WriteString("\n")
 		}
+	}
+	if m.notSaved {
+		b.WriteString(helpStyle.Render("This score could not be saved."))
 	}
 	b.WriteString("\n")
 

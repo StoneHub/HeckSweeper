@@ -303,3 +303,76 @@ func TestFirstSaveFollowsALinkToANewFile(t *testing.T) {
 		t.Fatalf("real file: %v, %v", info, err)
 	}
 }
+
+// Two terminals share one file, so neither may write over what the other saved.
+func TestTwoGamesKeepEachOthersScores(t *testing.T) {
+	path := tempStorePath(t)
+	a, _ := NewStore(path)
+	b, _ := NewStore(path)
+	a.SubmitScore(Score{PlayerID: "p", Score: 1})
+	b.SubmitScore(Score{PlayerID: "p", Score: 2})
+	a.SubmitScore(Score{PlayerID: "p", Score: 3})
+	if again, _ := NewStore(path); len(again.data.Scores) != 3 {
+		t.Fatalf("%d scores saved, want 3", len(again.data.Scores))
+	}
+}
+
+func TestAFailedSaveIsReportedAndTriedAgain(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	failures := 0
+	store.Failed = func(error) { failures++ }
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	blocked := path + ".new/in-the-way"
+	if err := os.MkdirAll(blocked, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if store.SubmitScore(Score{PlayerID: "p", Score: 2}) == nil || store.Err() == nil || failures != 1 {
+		t.Fatalf("the failed save went by in silence (%d reported)", failures)
+	}
+	if len(store.GetAllTimeLeaderboard(10, "p")) != 2 {
+		t.Fatal("the score left the leaderboard")
+	}
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path + ".new"); err != nil {
+		t.Fatal(err)
+	}
+	other, _ := NewStore(path)
+	other.SubmitScore(Score{PlayerID: "q", Score: 3})
+	if err := store.SubmitScore(Score{PlayerID: "p", Score: 4}); err != nil || store.Err() != nil {
+		t.Fatal(err, store.Err())
+	}
+	if again, _ := NewStore(path); len(again.data.Scores) != 4 {
+		t.Fatalf("%d scores saved, want all 4", len(again.data.Scores))
+	}
+}
+
+func TestADamagedFileIsLeftAlone(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	if err := os.WriteFile(path, []byte("{half a fi"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if store.SubmitScore(Score{PlayerID: "p", Score: 2}) == nil {
+		t.Fatal("it says it saved")
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != "{half a fi" {
+		t.Fatalf("it wrote over the damaged file: %q", raw)
+	}
+}
+
+func TestALostFileIsWrittenAgainInFull(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	store.SubmitScore(Score{PlayerID: "p", Score: 2})
+	if again, _ := NewStore(path); len(again.data.Scores) != 2 {
+		t.Fatalf("%d scores saved, want 2", len(again.data.Scores))
+	}
+}

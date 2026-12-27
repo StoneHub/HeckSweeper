@@ -43,6 +43,10 @@ Press `M` on the title screen. The mines stay still, but one hunter slips throug
 | F | Toggle flag |
 | Esc | Back / Quit |
 
+## Scores
+
+Your scores stay on your computer, in `hecksweeper/scores.json` under `~/Library/Application Support` (Mac), `~/.config` (Linux) or `%AppData%` (Windows).
+
 ## Build
 
 Requires Go 1.24+.
