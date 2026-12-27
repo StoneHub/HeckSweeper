@@ -223,7 +223,7 @@ func playHunt(m Model, r *rand.Rand) []string {
 		return []string{"esc"}
 	}
 	if m.hunt.State != hunt.Playing {
-		if m.seed%1000 > 5 {
+		if m.seed%1000 > 6 {
 			return nil
 		}
 		return []string{"r"}

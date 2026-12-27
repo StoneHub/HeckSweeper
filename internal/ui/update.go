@@ -304,7 +304,6 @@ func (m Model) handleDeadKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) handleSummaryKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "n", "enter", " ":
-		m.seed++
 		m.startNewRun(false)
 	case "l":
 		date := daily.DateString()

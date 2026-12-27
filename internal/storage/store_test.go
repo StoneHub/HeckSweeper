@@ -3,8 +3,10 @@ package storage
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
+	"time"
 )
 
 func tempStorePath(t *testing.T) string {
@@ -294,12 +296,178 @@ func TestAFailedSaveKeepsTheOldScores(t *testing.T) {
 func TestFirstSaveFollowsALinkToANewFile(t *testing.T) {
 	dir := t.TempDir()
 	real, link := filepath.Join(dir, "real.json"), filepath.Join(dir, "link.json")
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink("between.json", link); err != nil {
+		t.Skip(err)
+	}
+	if err := os.Symlink(real, filepath.Join(dir, "between.json")); err != nil {
 		t.Skip(err)
 	}
 	store, _ := NewStore(link)
 	store.SubmitScore(Score{PlayerID: "p", Score: 7})
 	if info, err := os.Lstat(real); err != nil || info.Size() == 0 {
 		t.Fatalf("real file: %v, %v", info, err)
+	}
+}
+
+// Two terminals share one file, so neither may write over what the other saved.
+func TestTwoGamesKeepEachOthersScores(t *testing.T) {
+	path := tempStorePath(t)
+	a, _ := NewStore(path)
+	b, _ := NewStore(path)
+	a.SubmitScore(Score{PlayerID: "p", Score: 1})
+	b.SubmitScore(Score{PlayerID: "p", Score: 2})
+	a.SubmitScore(Score{PlayerID: "p", Score: 3})
+	if again, _ := NewStore(path); len(again.data.Scores) != 3 {
+		t.Fatalf("%d scores saved, want 3", len(again.data.Scores))
+	}
+}
+
+func TestAFailedSaveIsReportedAndTriedAgain(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	failures := 0
+	store.Failed = func(error) { failures++ }
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	blocked := path + ".new/in-the-way"
+	if err := os.MkdirAll(blocked, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if store.SubmitScore(Score{PlayerID: "p", Score: 2}) == nil || store.Flush() == nil || failures != 2 {
+		t.Fatalf("the failed save went by in silence (%d reported)", failures)
+	}
+	if len(store.GetAllTimeLeaderboard(10, "p")) != 2 {
+		t.Fatal("the score left the leaderboard")
+	}
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path + ".new"); err != nil {
+		t.Fatal(err)
+	}
+	other, _ := NewStore(path)
+	other.SubmitScore(Score{PlayerID: "q", Score: 3})
+	if err := store.SubmitScore(Score{PlayerID: "p", Score: 4}); err != nil || store.Flush() != nil {
+		t.Fatal(err)
+	}
+	if again, _ := NewStore(path); len(again.data.Scores) != 4 {
+		t.Fatalf("%d scores saved, want all 4", len(again.data.Scores))
+	}
+}
+
+func TestADamagedFileIsLeftAlone(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	if err := os.WriteFile(path, []byte("{half a fi"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if store.SubmitScore(Score{PlayerID: "p", Score: 2}) == nil {
+		t.Fatal("it says it saved")
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != "{half a fi" {
+		t.Fatalf("it wrote over the damaged file: %q", raw)
+	}
+}
+
+func TestALostFileIsWrittenAgainInFull(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	store.SubmitScore(Score{PlayerID: "p", Score: 2})
+	if again, _ := NewStore(path); len(again.data.Scores) != 2 {
+		t.Fatalf("%d scores saved, want 2", len(again.data.Scores))
+	}
+}
+
+// Each goroutine is a game of its own, as in two terminals.
+func TestGamesSavingAtOnceKeepEveryScore(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no lock there")
+	}
+	path := tempStorePath(t)
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		store, _ := NewStore(path)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				if err := store.SubmitScore(Score{PlayerID: "p", Score: 1}); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if again, err := NewStore(path); err != nil || len(again.data.Scores) != 160 {
+		t.Fatalf("%d scores saved, want 160 (%v)", len(again.data.Scores), err)
+	}
+}
+
+// A disk that fills up halfway through leaves half a file, which is ours to mend.
+func TestMendsAFileItDamagedItself(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	if err := os.WriteFile(path, []byte("{half a fi"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	store.torn = true
+	if err := store.SubmitScore(Score{PlayerID: "p", Score: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := NewStore(path); err != nil || len(again.data.Scores) != 2 {
+		t.Fatalf("not mended: %v", err)
+	}
+}
+
+func TestFlushSavesTheLastScore(t *testing.T) {
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	if err := os.MkdirAll(path+".new/in-the-way", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if store.SubmitScore(Score{PlayerID: "p", Score: 1}) == nil {
+		t.Fatal("the first save failed in silence")
+	}
+	if err := os.RemoveAll(path + ".new"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := NewStore(path); len(again.data.Scores) != 1 {
+		t.Fatalf("%d scores saved, want 1", len(again.data.Scores))
+	}
+}
+
+// Another program may sit on the folder for good. The game must not hang with it.
+func TestALockedFolderDoesNotStopTheGame(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no lock there")
+	}
+	path := tempStorePath(t)
+	store, _ := NewStore(path)
+	unlock, err := lockFolder(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	begun := time.Now()
+	err = store.SubmitScore(Score{PlayerID: "p", Score: 1})
+	if waited := time.Since(begun); err == nil || waited > 5*time.Second {
+		t.Fatalf("waited %v, then %v", waited, err)
+	}
+	if len(store.GetAllTimeLeaderboard(10, "p")) != 1 {
+		t.Fatal("the score is not on the leaderboard")
+	}
+	unlock()
+	if err := store.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := NewStore(path); len(again.data.Scores) != 1 {
+		t.Fatalf("%d scores saved, want 1", len(again.data.Scores))
 	}
 }
