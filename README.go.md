@@ -181,7 +181,7 @@ make deps
 
 ### Why Go + bubbletea?
 
-After failing with PowerShell/PS2EXE (see [REDESIGN_PLAN.md](REDESIGN_PLAN.md)), we chose Go for:
+After failing with PowerShell/PS2EXE, we chose Go for:
 
 1. **Zero Runtime Dependencies** - Single binary, no PS2EXE Unicode issues
 2. **Cross-Platform** - Trivial compilation to Windows/Linux/macOS
@@ -224,7 +224,6 @@ MIT License - See LICENSE file
 
 ## Related
 
-- [REDESIGN_PLAN.md](REDESIGN_PLAN.md) - Full redesign rationale
 - [Original PowerShell version](src/) - The failed first attempt (lessons learned!)
 
 ---

@@ -236,7 +236,6 @@ echo $TERM  # Should be "xterm-256color" or similar
 
 Want to extend the game? Check out:
 
-- **REDESIGN_PLAN.md** - Full redesign rationale and future features
 - **README.go.md** - Complete documentation
 - **internal/game/board_test.go** - Example tests
 - **internal/ui/styles.go** - Customize colors and themes
